@@ -6,8 +6,6 @@ services:
     restart: unless-stopped
     environment:
       TZ: CST-8
-      TARGET_ROOT: /vol2/1000/存储空间2
-      SOURCE_MOUNT_ROOT: /vol00
       DATA_DIR: /app/data
       PUID: "1000"
       PGID: "1001"

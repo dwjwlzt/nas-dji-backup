@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import settings
+
 
 class ConfigError(RuntimeError):
     """Raised when the environment configuration is invalid."""
@@ -55,17 +57,20 @@ class Config:
 
     @classmethod
     def from_env(cls) -> Config:
-        target_root = Path(os.environ.get("TARGET_ROOT", "/vol2/1000/存储空间2"))
-        source_mount_root = Path(os.environ.get("SOURCE_MOUNT_ROOT", "/vol00"))
+        target_root = Path(settings.TARGET_ROOT)
+        source_mount_root = Path(settings.SOURCE_MOUNT_ROOT)
         data_dir = Path(os.environ.get("DATA_DIR", "/app/data"))
         log_level = os.environ.get("LOG_LEVEL", "INFO").strip().upper()
         if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
             raise ConfigError(f"LOG_LEVEL must be DEBUG/INFO/WARNING/ERROR, got {log_level!r}")
         if not target_root.is_dir():
-            raise ConfigError(f"TARGET_ROOT does not exist or is not a directory: {target_root}")
+            raise ConfigError(
+                f"TARGET_ROOT (settings.py) does not exist or is not a directory: {target_root}"
+            )
         if not source_mount_root.is_dir():
             raise ConfigError(
-                f"SOURCE_MOUNT_ROOT does not exist or is not a directory: {source_mount_root}"
+                f"SOURCE_MOUNT_ROOT (settings.py) does not exist or is not a directory: "
+                f"{source_mount_root}"
             )
         return cls(
             target_root=target_root,

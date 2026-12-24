@@ -31,7 +31,8 @@ action5-backup/
 │   └── action5_backup/
 │       ├── __init__.py
 │       ├── __main__.py
-│       ├── config.py       # 环境变量配置
+│       ├── settings.py     # 可修改的存储位置配置
+│       ├── config.py       # 读取 settings.py 与环境变量
 │       ├── discovery.py    # USB 设备与挂载发现
 │       ├── archive.py      # 扫描、日期、延时摄影规则
 │       ├── copying.py      # 原子复制与冲突处理
@@ -98,56 +99,165 @@ action5-backup/
 - 失败重试间隔 `RETRY_SECONDS`（默认 30 秒）。
 - 同一个设备重复扫描是幂等的：已备份文件只做 stat，不会重复复制。
 
+## 修改存储位置
+
+存储位置集中在 `src/action5_backup/settings.py`，是普通的 Python 常量：
+
+```python
+# 备份根目录（容器内路径）
+TARGET_ROOT = "/vol2/1000/存储空间2"
+
+# USB 存储自动挂载根目录（容器内路径）
+SOURCE_MOUNT_ROOT = "/vol00"
+```
+
+改完保存后重新构建镜像并启动：
+
+```bash
+cd "/vol1/1000/存储空间1/Docker/action5-backup"
+sudo docker compose up -d --build
+```
+
+三种常见修改：
+
+1. **只换备份子目录**（仍在 `/vol2` 下）：只改 `TARGET_ROOT`，例如改成 `/vol2/1000/存储空间2/相机备份`。`/vol2` 已经整卷挂进容器，不需要改 compose。
+2. **换到另一块盘/卷**：例如目标 `/vol1/1000/存储空间1/相机备份`。除了改 `TARGET_ROOT`，还要在 `docker-compose.yml` 的 `volumes` 里把宿主机卷挂载到容器里相同的路径：
+
+   ```yaml
+   volumes:
+     - /vol1:/vol1
+   ```
+
+   主机路径和容器内路径要一致（这里都写成 `/vol1`）。目标目录不存在时先创建，并确认 docker 有写入权限。
+3. **其他 NAS 的 USB 自动挂载根不是 `/vol00`**：改 `SOURCE_MOUNT_ROOT`，同时把 compose 里的 `/vol00:/vol00:rshared` 改成实际根目录，并保持 `rshared` 传播。
+
+注意：`settings.py` 在 Docker 镜像里面，修改后必须加 `--build` 重新构建；只 `restart` 或 `up -d` 不会生效。`TARGET_ROOT` 和 `SOURCE_MOUNT_ROOT` 填的是**容器内路径**，不是宿主机路径；容器只能看到 compose 里挂载进去的目录。
+
 ## 部署
+
+完整流程（飞牛 fnOS 首次部署；其他系统参考上一节和前置条件）：
 
 ### 前置条件
 
-- NAS 上已有 Docker 和 Docker Compose v2；
-- 相机通过数据线接入 NAS，相机进入「文件传输：USB」模式；
-- fnOS 能把相机自动挂载到 `/vol00/...`。
-- NAS 主机挂载传播必须是 shared（本机实测 `/` 为 `shared`）；compose 用 `/vol00:/vol00:rshared` 把后来插入的新挂载传播进容器。
+- NAS 上安装 Docker Engine 和 Docker Compose v2。先确认：
 
-### 步骤
+  ```bash
+  docker --version
+  docker compose version
+  ```
+
+  执行 docker 命令提示权限不足时，在命令前加 `sudo`。
+- 默认配置需要 NAS 上有 `/vol1`（放程序）和 `/vol2/1000/存储空间2`（放备份），并且 `/vol2` 空间足够。
+- 相机能通过数据线接入 NAS，并进入「文件传输：USB」模式；fnOS 会把相机自动挂载到 `/vol00/...`。
+- 宿主机挂载传播是 shared：`findmnt -T / -o TARGET,PROPAGATION` 显示 `shared`。compose 用 `/vol00:/vol00:rshared`，这样容器运行中插入相机产生的新挂载也能被看到。
+- 本项目只在飞牛 fnOS 上实测；其他 NAS 需要确认 `SOURCE_MOUNT_ROOT` 与自动挂载行为。
+
+### 1. 把项目文件放到 NAS
+
+把整个 `action5-backup` 目录（含 `Dockerfile`、`docker-compose.yml`、`src/`）复制到 NAS，例如：
+
+```text
+/vol1/1000/存储空间1/Docker/action5-backup/
+```
+
+可用飞牛文件管理、SMB 共享或 `scp`。不要漏掉 `src/action5_backup/settings.py`。
+
+### 2. 确认目标目录和存储位置
+
+- 需要的话先按上一节修改 `src/action5_backup/settings.py`，并让 `docker-compose.yml` 的 `volumes` 与新路径匹配。
+- 目标根目录必须已经存在（程序不会自动创建根目录）；默认场景它已存在：
+
+  ```bash
+  ls -ld "/vol2/1000/存储空间2"
+  ```
+
+- 预建状态目录（可选；不存在时 compose 也会创建）：
+
+  ```bash
+  cd "/vol1/1000/存储空间1/Docker/action5-backup"
+  mkdir -p data
+  ```
+
+### 3. 构建 Docker 镜像
 
 ```bash
-# 1. 把本目录同步到 NAS（可用 SMB / scp / 飞牛文件管理）
-#    目标：/vol1/1000/存储空间1/Docker/action5-backup/
-
-# 2. 在 NAS 上构建并启动（dwjwlzt 不在 docker 组，需要 sudo）
 cd "/vol1/1000/存储空间1/Docker/action5-backup"
-sudo docker compose up -d --build
+sudo docker compose build
+```
 
-# 3. 查看日志
+这一步按 `Dockerfile` 构建本地镜像 `action5-backup:local`。第一次需要拉取 `python:3.12-slim-bookworm`，要能访问 Docker 镜像源。确认镜像：
+
+```bash
+sudo docker images action5-backup:local
+```
+
+也可以跳过单独 build，直接用下一步的 `up -d --build` 一次完成。
+
+### 4. 创建并启动容器
+
+```bash
+sudo docker compose up -d
+```
+
+等价的一步式（构建 + 启动）：
+
+```bash
+sudo docker compose up -d --build
+```
+
+检查状态：
+
+```bash
+sudo docker compose ps
 sudo docker logs -f --tail 50 action5-backup
 ```
 
-插入 Action 5 Pro 并选择「文件传输：USB」（本机实测约 3 秒后相机会自动进入该模式），日志应出现：
+### 5. 验证自动备份
 
-```text
-camera detected: OsmoAction5pro (SN F65E3AD8, ...)
-found 2 regular files and 0 timelapse folder(s), 2 files total
-copied ... -> /vol2/1000/存储空间2/OsmoAction5pro/2026/12/24/...
-```
+1. 相机开机并连数据线，选择「文件传输：USB」（Action 5 Pro 实测约 3 秒后自动进入）。
+2. 日志出现类似：
 
-常用操作：
+   ```text
+   camera detected: OsmoAction5pro (SN F65E3AD8, ...)
+   found 2 regular files and 0 timelapse folder(s), 2 files total
+   copied ... -> /vol2/1000/存储空间2/OsmoAction5pro/2026/12/24/...
+   ```
+
+3. 在 NAS 上确认文件（路径按你的 `settings.py`）：
+
+   ```bash
+   ls -l "/vol2/1000/存储空间2/OsmoAction5pro/2026/12/24/"
+   ```
+
+4. 再次插拔相机或重启容器，日志应显示 `skipped=N`、`failed=0`，不会重复复制。
+
+### 日常维护命令
 
 ```bash
-sudo docker compose -f /vol1/1000/存储空间1/Docker/action5-backup/docker-compose.yml restart
-sudo docker compose -f /vol1/1000/存储空间1/Docker/action5-backup/docker-compose.yml logs -f
-sudo docker compose -f /vol1/1000/存储空间1/Docker/action5-backup/docker-compose.yml down
+cd "/vol1/1000/存储空间1/Docker/action5-backup"
+
+# 查看日志
+sudo docker logs -f --tail 50 action5-backup
+
+# 只改了 compose 的 environment：重新创建容器
+sudo docker compose up -d
+
+# 改了 settings.py 或代码：重新构建并启动
+sudo docker compose up -d --build
+
+# 停止并删除容器（镜像、./data 状态文件、备份文件都保留）
+sudo docker compose down
 ```
 
-## 配置
+## 其他运行参数（docker-compose.yml）
 
-所有配置通过 `docker-compose.yml` 的 `environment` 传入，程序不读取配置文件。
+以下参数仍在 `docker-compose.yml` 的 `environment` 中：
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `TZ` | `CST-8` | 容器本地时区（中国标准时间） |
-| `TARGET_ROOT` | `/vol2/1000/存储空间2` | 备份根目录，必须已存在 |
-| `SOURCE_MOUNT_ROOT` | `/vol00` | fnOS 自动挂载 USB 存储的根目录 |
-| `DATA_DIR` | `/app/data` | `state.json` 所在目录 |
-| `PUID` / `PGID` | `1000` / `1001` | 新目录和文件的属主/属组 |
+| `DATA_DIR` | `/app/data` | `state.json` 所在目录；改它要同步改 volumes 的 `./data:/app/data` |
+| `PUID` / `PGID` | `1000` / `1001` | 新目录和文件的属主/属组；其他 NAS 用户先用 `id -u`、`id -g` 查看自己的值 |
 | `POLL_INTERVAL` | `3` | 监测间隔（秒） |
 | `SETTLE_SECONDS` | `8` | 挂载变化后的稳定等待（秒） |
 | `RESCAN_INTERVAL` | `300` | 相机保持连接时的周期重扫间隔（秒），0 为关闭 |
@@ -155,7 +265,7 @@ sudo docker compose -f /vol1/1000/存储空间1/Docker/action5-backup/docker-com
 | `MIN_FREE_BYTES` | `536870912` | 目标盘保留空间（字节，默认 512MiB） |
 | `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
 
-容器默认以 root 运行：需要读取 `/vol00` 的挂载并在 `/vol2` 下创建目录、把新建文件和目录 `chown` 给 `PUID:PGID`。备份文件本身的权限继承相机源文件（`copystat`），目录权限由容器 umask 决定。
+容器默认以 root 运行：需要读取 `/vol00` 的挂载并在目标根目录下创建目录、把新建文件和目录 `chown` 给 `PUID:PGID`。备份文件本身的权限继承相机源文件（`copystat`），目录权限由容器 umask 决定。
 
 ## 本地开发与测试
 
@@ -204,19 +314,6 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 - 旧工具只处理媒体扩展名并跳过 `.THM`/`.SRT`；本程序备份 `DCIM` 下全部文件。
 - 旧工具用「大小 + mtime」判断，不一致会覆盖；本程序按之前约定用「同名同大小跳过、不同大小加后缀」，**不覆盖**。
 - 旧工具依赖手动运行和硬编码盘符；本程序常驻 NAS，按 USB 设备与动态挂载点工作。
-
-## Git 与 GitHub
-
-本目录是一个独立的本地 Git 仓库（分支 `main`），外层 `nas-docker-projects/` 只是用来汇总多个 NAS Docker 项目的总目录，不在 Git 仓库内。当前没有配置远程仓库。
-
-`.gitignore` 已排除 `.venv/`、`__pycache__/`、`data/`、日志和本机缓存；提交中不包含任何凭据或备份数据。后续上传 GitHub 时：
-
-```bash
-git remote add origin <your-repository-url>
-git push -u origin main
-```
-
-暂未添加开源许可证，公开仓库前请自行确定许可证。
 
 ## 版本
 
