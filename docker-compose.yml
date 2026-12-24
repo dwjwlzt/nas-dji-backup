@@ -11,7 +11,7 @@ services:
       PGID: "1001"
       POLL_INTERVAL: "3"
       SETTLE_SECONDS: "8"
-      RESCAN_INTERVAL: "300"
+      RESCAN_INTERVAL: "0"
       RETRY_SECONDS: "30"
       MIN_FREE_BYTES: "536870912"
       LOG_LEVEL: INFO

@@ -95,7 +95,8 @@ action5-backup/
 
 - 每 `POLL_INTERVAL` 秒检查一次 USB 设备与挂载集合。
 - 检测到设备/挂载变化后等待 `SETTLE_SECONDS` 让 fnOS 完成挂载，再开始扫描。
-- 相机保持插着时每 `RESCAN_INTERVAL` 秒再扫描一次（默认 300 秒），用于捕获新增文件，也方便失败重试。
+- 默认不做周期重扫（`RESCAN_INTERVAL=0`）：只有 USB 设备出现/消失，或已挂载卷集合变化时才重新扫描；相机一直插着时不会反复遍历存储卡。
+- 如需在相机保持连接期间定时补扫新文件，可把 `RESCAN_INTERVAL` 设为大于 0 的秒数（例如 300）。
 - 失败重试间隔 `RETRY_SECONDS`（默认 30 秒）。
 - 同一个设备重复扫描是幂等的：已备份文件只做 stat，不会重复复制。
 
@@ -260,7 +261,7 @@ sudo docker compose down
 | `PUID` / `PGID` | `1000` / `1001` | 新目录和文件的属主/属组；其他 NAS 用户先用 `id -u`、`id -g` 查看自己的值 |
 | `POLL_INTERVAL` | `3` | 监测间隔（秒） |
 | `SETTLE_SECONDS` | `8` | 挂载变化后的稳定等待（秒） |
-| `RESCAN_INTERVAL` | `300` | 相机保持连接时的周期重扫间隔（秒），0 为关闭 |
+| `RESCAN_INTERVAL` | `0` | 相机保持连接时的周期重扫间隔（秒）；0（默认）为关闭，只在设备/挂载变化时扫描 |
 | `RETRY_SECONDS` | `30` | 失败重试间隔（秒） |
 | `MIN_FREE_BYTES` | `536870912` | 目标盘保留空间（字节，默认 512MiB） |
 | `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |

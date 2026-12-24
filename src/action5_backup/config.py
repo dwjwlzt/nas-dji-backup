@@ -80,7 +80,7 @@ class Config:
             pgid=_env_int("PGID", 1001, minimum=0),
             poll_seconds=_env_float("POLL_INTERVAL", 3.0, minimum=0.5),
             settle_seconds=_env_float("SETTLE_SECONDS", 8.0, minimum=0.0),
-            rescan_seconds=_env_float("RESCAN_INTERVAL", 300.0, minimum=0.0),
+            rescan_seconds=_env_float("RESCAN_INTERVAL", 0.0, minimum=0.0),
             retry_seconds=_env_float("RETRY_SECONDS", 30.0, minimum=1.0),
             min_free_bytes=_env_int("MIN_FREE_BYTES", 512 * 1024 * 1024, minimum=0),
             log_level=log_level,
