@@ -1,0 +1,28 @@
+services:
+  action5-backup:
+    build: .
+    image: action5-backup:local
+    container_name: action5-backup
+    restart: unless-stopped
+    environment:
+      TZ: CST-8
+      TARGET_ROOT: /vol2/1000/存储空间2
+      SOURCE_MOUNT_ROOT: /vol00
+      DATA_DIR: /app/data
+      PUID: "1000"
+      PGID: "1001"
+      POLL_INTERVAL: "3"
+      SETTLE_SECONDS: "8"
+      RESCAN_INTERVAL: "300"
+      RETRY_SECONDS: "30"
+      MIN_FREE_BYTES: "536870912"
+      LOG_LEVEL: INFO
+    volumes:
+      - /vol2:/vol2
+      - /vol00:/vol00:rshared
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
