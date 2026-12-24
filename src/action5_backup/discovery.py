@@ -124,7 +124,7 @@ def list_dji_usb_devices() -> list[DjiDevice]:
     try:
         entries = list(_USB_DEVICES_DIR.iterdir())
     except OSError as exc:
-        logger.warning("cannot list USB devices: %s", exc)
+        logger.warning("⚠️ 无法读取 USB 设备列表：%s", exc)
         return []
     devices: list[DjiDevice] = []
     for entry in entries:
@@ -161,7 +161,7 @@ def read_mounts(source_root: Path) -> tuple[MountRecord, ...]:
     try:
         text = Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        logger.warning("cannot read /proc/self/mountinfo: %s", exc)
+        logger.warning("⚠️ 无法读取挂载信息：%s", exc)
         return ()
     return parse_mountinfo(text, source_root)
 
@@ -184,7 +184,7 @@ def discover_devices(source_root: Path) -> tuple[DjiDevice, ...]:
     for device in usb_devices:
         records = volumes_by_usb[device.sys_path]
         if not records:
-            logger.debug("DJI USB device %s has no mounted volume", device.product)
+            logger.debug("设备 %s 当前没有已挂载的存储", device.product)
             continue
         unique: dict[tuple[str, str], Volume] = {}
         for record in records:

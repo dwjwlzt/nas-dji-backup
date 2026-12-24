@@ -37,12 +37,12 @@ class StateStore:
                 }
             self._devices = devices
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            logger.error("cannot read state file %s: %s", self.path, exc)
+            logger.error("⚠️ 无法读取状态文件 %s：%s", self.path, exc)
             if isinstance(exc, (json.JSONDecodeError, ValueError)):
                 corrupt = self.path.with_name(self.path.name + ".corrupt")
                 try:
                     os.replace(self.path, corrupt)
-                    logger.error("moved unreadable state file to %s", corrupt)
+                    logger.error("⚠️ 已将无法读取的状态文件移到 %s", corrupt)
                 except OSError:
                     pass
             self._devices = {}
@@ -71,7 +71,7 @@ class StateStore:
             try:
                 os.chown(self.path, self.uid, self.gid)
             except OSError:
-                logger.debug("chown state file failed", exc_info=True)
+                logger.debug("无法设置状态文件所有者", exc_info=True)
         self._dirty = False
 
     @staticmethod
@@ -102,7 +102,7 @@ class StateStore:
                     destination = target_root / new_existing_dir
                     if destination.exists():
                         logger.warning(
-                            "cannot rename %s to %s: destination already exists",
+                            "⚠️ 无法重命名设备目录 %s -> %s：目标已存在",
                             source,
                             destination,
                         )
@@ -111,13 +111,13 @@ class StateStore:
                             try:
                                 source.rename(destination)
                                 logger.info(
-                                    "renamed device directory %s -> %s",
+                                    "📁 同型号出现多台相机，目录改名：%s -> %s",
                                     existing_dir,
                                     new_existing_dir,
                                 )
                             except OSError as exc:
                                 logger.warning(
-                                    "cannot rename %s to %s: %s",
+                                    "⚠️ 无法重命名设备目录 %s -> %s：%s",
                                     source,
                                     destination,
                                     exc,

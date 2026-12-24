@@ -212,6 +212,15 @@ class CopyingTest(unittest.TestCase):
             (directory / "a_1.mp4").write_bytes(b"1234")
             self.assertEqual(find_target_path(directory, "a.mp4", 5), directory / "a_2.mp4")
 
+    def test_find_target_path_with_planned_reservation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            reserved = {directory / "a.mp4"}
+            self.assertEqual(
+                find_target_path(directory, "a.mp4", 10, reserved),
+                directory / "a_1.mp4",
+            )
+
     def test_copy_file_stop_removes_partial(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

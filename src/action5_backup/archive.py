@@ -72,7 +72,7 @@ def find_dcim(mountpoint: Path) -> Path | None:
             if entry.name.casefold() == "dcim" and entry.is_dir():
                 return entry
     except OSError as exc:
-        logger.warning("cannot inspect %s: %s", mountpoint, exc)
+        logger.warning("⚠️ 无法检查目录 %s：%s", mountpoint, exc)
     return None
 
 
@@ -92,7 +92,7 @@ def _collect_tree(base: Path, relative_base: Path, mountpoint: Path) -> list[Sou
     files: list[SourceFile] = []
 
     def on_error(exc: OSError) -> None:
-        logger.warning("cannot read %s: %s", getattr(exc, "filename", base), exc)
+        logger.warning("⚠️ 无法读取 %s：%s", getattr(exc, "filename", base), exc)
 
     for current, dirnames, filenames in os.walk(
         base, topdown=True, onerror=on_error, followlinks=False
@@ -110,7 +110,7 @@ def _collect_tree(base: Path, relative_base: Path, mountpoint: Path) -> list[Sou
             try:
                 file_stat = path.stat()
             except OSError as exc:
-                logger.warning("skip (stat failed) %s: %s", path, exc)
+                logger.warning("⚠️ 无法读取文件信息，已跳过：%s：%s", path, exc)
                 continue
             if not stat.S_ISREG(file_stat.st_mode):
                 continue
@@ -131,7 +131,7 @@ def scan_dcim(dcim_root: Path, mountpoint: Path) -> tuple[list[SourceFile], list
     units: list[TimelapseUnit] = []
 
     def on_error(exc: OSError) -> None:
-        logger.warning("cannot read %s: %s", getattr(exc, "filename", dcim_root), exc)
+        logger.warning("⚠️ 无法读取 %s：%s", getattr(exc, "filename", dcim_root), exc)
 
     for current, dirnames, filenames in os.walk(
         dcim_root, topdown=True, onerror=on_error, followlinks=False
@@ -167,7 +167,7 @@ def scan_dcim(dcim_root: Path, mountpoint: Path) -> tuple[list[SourceFile], list
             try:
                 file_stat = path.stat()
             except OSError as exc:
-                logger.warning("skip (stat failed) %s: %s", path, exc)
+                logger.warning("⚠️ 无法读取文件信息，已跳过：%s：%s", path, exc)
                 continue
             if not stat.S_ISREG(file_stat.st_mode):
                 continue
@@ -190,9 +190,9 @@ def scan_mounts(mountpoints: Iterable[Path]) -> DeviceScan:
     for mountpoint in mountpoints:
         dcim = find_dcim(mountpoint)
         if dcim is None:
-            logger.debug("no DCIM directory under %s", mountpoint)
+            logger.debug("目录下没有 DCIM：%s", mountpoint)
             continue
-        logger.info("scanning %s", dcim)
+        logger.debug("正在扫描：%s", dcim)
         found_regular, found_units = scan_dcim(dcim, mountpoint)
         regular.extend(found_regular)
         units.extend(found_units)

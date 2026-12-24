@@ -14,9 +14,9 @@ def _int_setting(name: str, value: object, minimum: int | None = None) -> int:
     try:
         parsed = int(value)
     except (TypeError, ValueError) as exc:
-        raise ConfigError(f"settings.py: {name} must be an integer, got {value!r}") from exc
+        raise ConfigError(f"settings.py：{name} 必须是整数，当前为 {value!r}") from exc
     if minimum is not None and parsed < minimum:
-        raise ConfigError(f"settings.py: {name} must be >= {minimum}, got {parsed}")
+        raise ConfigError(f"settings.py：{name} 必须大于等于 {minimum}，当前为 {parsed}")
     return parsed
 
 
@@ -24,9 +24,9 @@ def _float_setting(name: str, value: object, minimum: float | None = None) -> fl
     try:
         parsed = float(value)
     except (TypeError, ValueError) as exc:
-        raise ConfigError(f"settings.py: {name} must be a number, got {value!r}") from exc
+        raise ConfigError(f"settings.py：{name} 必须是数字，当前为 {value!r}") from exc
     if minimum is not None and parsed < minimum:
-        raise ConfigError(f"settings.py: {name} must be >= {minimum}, got {parsed}")
+        raise ConfigError(f"settings.py：{name} 必须大于等于 {minimum}，当前为 {parsed}")
     return parsed
 
 
@@ -55,15 +55,16 @@ class Config:
         data_dir = Path(str(settings.DATA_DIR))
         log_level = str(settings.LOG_LEVEL).strip().upper()
         if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
-            raise ConfigError(f"LOG_LEVEL must be DEBUG/INFO/WARNING/ERROR, got {log_level!r}")
+            raise ConfigError(
+                f"settings.py：LOG_LEVEL 只能是 DEBUG/INFO/WARNING/ERROR，当前为 {log_level!r}"
+            )
         if not target_root.is_dir():
             raise ConfigError(
-                f"TARGET_ROOT (settings.py) does not exist or is not a directory: {target_root}"
+                f"settings.py：TARGET_ROOT 不存在或不是目录：{target_root}"
             )
         if not source_mount_root.is_dir():
             raise ConfigError(
-                f"SOURCE_MOUNT_ROOT (settings.py) does not exist or is not a directory: "
-                f"{source_mount_root}"
+                f"settings.py：SOURCE_MOUNT_ROOT 不存在或不是目录：{source_mount_root}"
             )
         return cls(
             target_root=target_root,
