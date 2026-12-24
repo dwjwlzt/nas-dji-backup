@@ -2,8 +2,7 @@ FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src \
-    TZ=CST-8
+    PYTHONPATH=/app/src
 
 WORKDIR /app
 COPY src/ ./src/

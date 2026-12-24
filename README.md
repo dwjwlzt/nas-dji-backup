@@ -31,8 +31,8 @@ action5-backup/
 │   └── action5_backup/
 │       ├── __init__.py
 │       ├── __main__.py
-│       ├── settings.py     # 可修改的存储位置配置
-│       ├── config.py       # 读取 settings.py 与环境变量
+│       ├── settings.py     # 全部可修改配置
+│       ├── config.py       # 读取并校验 settings.py
 │       ├── discovery.py    # USB 设备与挂载发现
 │       ├── archive.py      # 扫描、日期、延时摄影规则
 │       ├── copying.py      # 原子复制与冲突处理
@@ -56,7 +56,7 @@ action5-backup/
 ### 设备识别
 
 1. 在 `/sys/bus/usb/devices` 查找 USB 设备，读取 `manufacturer`、`product`、`idVendor`、`idProduct`、`serial`。
-2. 白名单判定：`manufacturer` 含 `DJI`，或 `product` 以 `Osmo`/`DJI` 开头。
+2. 白名单判定：`manufacturer` 含关键字（默认 `dji`），或 `product` 以前缀（默认 `dji`/`osmo`）开头；这两个白名单在 `settings.py` 的 `USB_MANUFACTURER_KEYWORDS`、`USB_PRODUCT_PREFIXES` 中。
 3. 从 `/proc/self/mountinfo` 找到该 USB 设备名下的已挂载卷（即 fnOS 自动挂载在 `/vol00/...` 的存储）。
 4. 不依赖挂载点名字。实测重插时挂载点会在 `File-Stor_Gadget`、`File-Stor_Gadget_1`、`RemovableDisk` 之间变化，机身和卡的路径还会互换；程序按 USB 父设备和当前挂载状态动态判断。
 5. 只有已挂载的卷才参与扫描；插上但走 MTP 的大疆设备没有块设备卷，不会触发备份。
@@ -66,7 +66,7 @@ action5-backup/
 - 文件名形如 `DJI_YYYYMMDDHHMMSS_NNNN_X.ext` 时，取前 8 位为拍摄日期（如 `DJI_20261224223032_0001_D.MP4` → `2026/12/24`）。
 - 文件名不符合该格式（例如 `TIMELAPSE_0001.JPG`、`extra.flac`）时使用文件修改时间。
 - 修改时间也不可用的极端情况使用备份当天日期，并在日志中警告。
-- 日期按本地时区处理，容器内 `TZ=CST-8`。
+- 日期按本地时区处理，时区由 `settings.py` 的 `TIMEZONE` 设置（默认 `CST-8`）。
 
 ### 目录规则
 
@@ -100,26 +100,41 @@ action5-backup/
 - 失败重试间隔 `RETRY_SECONDS`（默认 30 秒）。
 - 同一个设备重复扫描是幂等的：已备份文件只做 stat，不会重复复制。
 
-## 修改存储位置
+## 修改配置（settings.py）
 
-存储位置集中在 `src/action5_backup/settings.py`，是普通的 Python 常量：
+所有可自定义项都集中在 `src/action5_backup/settings.py`，是普通的 Python 常量：
 
 ```python
-# 备份根目录（容器内路径）
+# 容器内路径
 TARGET_ROOT = "/vol2/1000/存储空间2"
-
-# USB 存储自动挂载根目录（容器内路径）
 SOURCE_MOUNT_ROOT = "/vol00"
+DATA_DIR = "/app/data"
 ```
 
-改完保存后重新构建镜像并启动：
+改完保存后必须重新构建镜像并启动：
 
 ```bash
 cd "/vol1/1000/存储空间1/Docker/action5-backup"
 sudo docker compose up -d --build
 ```
 
-三种常见修改：
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `TARGET_ROOT` | `/vol2/1000/存储空间2` | 备份根目录（容器内路径），必须已存在 |
+| `SOURCE_MOUNT_ROOT` | `/vol00` | USB 存储自动挂载根目录（容器内路径） |
+| `DATA_DIR` | `/app/data` | `state.json` 所在目录；改它要同步改 compose 的 `./data:/app/data` 挂载 |
+| `PUID` / `PGID` | `1000` / `1001` | 新目录和文件的属主/属组；其他 NAS 用户用 `id -u`、`id -g` 查自己的值 |
+| `TIMEZONE` | `CST-8` | 时区，POSIX TZ 格式（中国标准时间 UTC+8） |
+| `POLL_INTERVAL` | `3.0` | 检测 USB 设备/挂载变化的间隔（秒） |
+| `SETTLE_SECONDS` | `8.0` | 检测到变化后等待挂载稳定的时间（秒） |
+| `RESCAN_INTERVAL` | `0.0` | 相机保持连接时的周期重扫间隔（秒）；0 为关闭，只在设备/挂载变化时扫描 |
+| `RETRY_SECONDS` | `30.0` | 复制失败后的重试间隔（秒） |
+| `MIN_FREE_BYTES` | `536870912` | 目标盘保留空间（字节，默认 512MiB） |
+| `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
+| `USB_MANUFACTURER_KEYWORDS` | `("dji",)` | 设备白名单：manufacturer 含这些关键字（不区分大小写） |
+| `USB_PRODUCT_PREFIXES` | `("dji", "osmo")` | 设备白名单：product 以这些前缀开头（不区分大小写） |
+
+存储位置的三种常见修改：
 
 1. **只换备份子目录**（仍在 `/vol2` 下）：只改 `TARGET_ROOT`，例如改成 `/vol2/1000/存储空间2/相机备份`。`/vol2` 已经整卷挂进容器，不需要改 compose。
 2. **换到另一块盘/卷**：例如目标 `/vol1/1000/存储空间1/相机备份`。除了改 `TARGET_ROOT`，还要在 `docker-compose.yml` 的 `volumes` 里把宿主机卷挂载到容器里相同的路径：
@@ -133,6 +148,10 @@ sudo docker compose up -d --build
 3. **其他 NAS 的 USB 自动挂载根不是 `/vol00`**：改 `SOURCE_MOUNT_ROOT`，同时把 compose 里的 `/vol00:/vol00:rshared` 改成实际根目录，并保持 `rshared` 传播。
 
 注意：`settings.py` 在 Docker 镜像里面，修改后必须加 `--build` 重新构建；只 `restart` 或 `up -d` 不会生效。`TARGET_ROOT` 和 `SOURCE_MOUNT_ROOT` 填的是**容器内路径**，不是宿主机路径；容器只能看到 compose 里挂载进去的目录。
+
+`docker-compose.yml` 只保留 Docker 层面配置：容器名、镜像名、`restart`、`volumes`（宿主机挂载）和日志轮转；改 `TARGET_ROOT`、`SOURCE_MOUNT_ROOT` 或 `DATA_DIR` 时要让 `volumes` 与它一致。
+
+容器默认以 root 运行：需要读取 `/vol00` 的挂载并在目标根目录下创建目录、把新建文件和目录 `chown` 给 `PUID:PGID`。备份文件本身的权限继承相机源文件（`copystat`），目录权限由容器 umask 决定。
 
 ## 部署
 
@@ -240,7 +259,7 @@ cd "/vol1/1000/存储空间1/Docker/action5-backup"
 # 查看日志
 sudo docker logs -f --tail 50 action5-backup
 
-# 只改了 compose 的 environment：重新创建容器
+# 修改了 compose 里的挂载或其他 Docker 参数：重新创建容器
 sudo docker compose up -d
 
 # 改了 settings.py 或代码：重新构建并启动
@@ -249,24 +268,6 @@ sudo docker compose up -d --build
 # 停止并删除容器（镜像、./data 状态文件、备份文件都保留）
 sudo docker compose down
 ```
-
-## 其他运行参数（docker-compose.yml）
-
-以下参数仍在 `docker-compose.yml` 的 `environment` 中：
-
-| 变量 | 默认值 | 说明 |
-|---|---|---|
-| `TZ` | `CST-8` | 容器本地时区（中国标准时间） |
-| `DATA_DIR` | `/app/data` | `state.json` 所在目录；改它要同步改 volumes 的 `./data:/app/data` |
-| `PUID` / `PGID` | `1000` / `1001` | 新目录和文件的属主/属组；其他 NAS 用户先用 `id -u`、`id -g` 查看自己的值 |
-| `POLL_INTERVAL` | `3` | 监测间隔（秒） |
-| `SETTLE_SECONDS` | `8` | 挂载变化后的稳定等待（秒） |
-| `RESCAN_INTERVAL` | `0` | 相机保持连接时的周期重扫间隔（秒）；0（默认）为关闭，只在设备/挂载变化时扫描 |
-| `RETRY_SECONDS` | `30` | 失败重试间隔（秒） |
-| `MIN_FREE_BYTES` | `536870912` | 目标盘保留空间（字节，默认 512MiB） |
-| `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
-
-容器默认以 root 运行：需要读取 `/vol00` 的挂载并在目标根目录下创建目录、把新建文件和目录 `chown` 给 `PUID:PGID`。备份文件本身的权限继承相机源文件（`copystat`），目录权限由容器 umask 决定。
 
 ## 本地开发与测试
 

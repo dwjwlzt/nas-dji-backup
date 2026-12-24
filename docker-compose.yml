@@ -4,17 +4,6 @@ services:
     image: action5-backup:local
     container_name: action5-backup
     restart: unless-stopped
-    environment:
-      TZ: CST-8
-      DATA_DIR: /app/data
-      PUID: "1000"
-      PGID: "1001"
-      POLL_INTERVAL: "3"
-      SETTLE_SECONDS: "8"
-      RESCAN_INTERVAL: "0"
-      RETRY_SECONDS: "30"
-      MIN_FREE_BYTES: "536870912"
-      LOG_LEVEL: INFO
     volumes:
       - /vol2:/vol2
       - /vol00:/vol00:rshared

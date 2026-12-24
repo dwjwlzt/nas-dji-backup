@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import signal
 import threading
@@ -9,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__
+from . import __version__, settings
 from .archive import (
     SourceFile,
     build_sequence_dates,
@@ -278,13 +279,16 @@ class BackupService:
 
 
 def main() -> int:
+    os.environ["TZ"] = settings.TIMEZONE
+    if hasattr(time, "tzset"):
+        time.tzset()
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         force=True,
     )
     try:
-        config = Config.from_env()
+        config = Config.load()
     except ConfigError as exc:
         logger.error("configuration error: %s", exc)
         return 2

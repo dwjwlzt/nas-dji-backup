@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from . import settings
+
 logger = logging.getLogger(__name__)
 
 _USB_DEVICES_DIR = Path("/sys/bus/usb/devices")
@@ -79,10 +81,14 @@ def is_dji_brand(manufacturer: str, product: str) -> bool:
     """Brand-level whitelist: DJI-manufactured devices and Osmo/DJI products."""
     manufacturer_folded = manufacturer.strip().casefold()
     product_folded = product.strip().casefold()
-    return (
-        "dji" in manufacturer_folded
-        or product_folded.startswith("dji")
-        or product_folded.startswith("osmo")
+    keywords = settings.USB_MANUFACTURER_KEYWORDS
+    prefixes = settings.USB_PRODUCT_PREFIXES
+    if isinstance(keywords, str):
+        keywords = (keywords,)
+    if isinstance(prefixes, str):
+        prefixes = (prefixes,)
+    return any(keyword.casefold() in manufacturer_folded for keyword in keywords) or any(
+        product_folded.startswith(prefix.casefold()) for prefix in prefixes
     )
 
 
